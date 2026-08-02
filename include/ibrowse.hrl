@@ -23,4 +23,16 @@
 -define(CONF_TABLE, ibrowse_conf).
 -define(STREAM_TABLE, ibrowse_stream).
 
+%% ?CATCH is roughly equivilant to the deprecated solo `catch`, returning the same
+%% This is not safe to be nested within another ?CATCH
+-define(CATCH(Expr), try Expr
+                     catch throw:CATCH_Reason -> CATCH_Reason;
+                           CATCH_Error:CATCH_Reason -> {CATCH_Error, CATCH_Reason}
+                     end).
+
+%% ?TRY is a simple try catch that returns the processed Expr or just ok if it fails
+%% This is useful for when you don't care about the return value of Expr
+-define(TRY(Expr), try Expr
+                   catch _:_ -> ok
+                   end).
 -endif.

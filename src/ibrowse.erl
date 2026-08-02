@@ -143,7 +143,7 @@ start() ->
 
 %% @doc Stop the ibrowse process. Useful when testing using the shell.
 stop() ->
-    case catch gen_server:call(ibrowse, stop) of
+    case ?CATCH(gen_server:call(ibrowse, stop)) of
         {'EXIT',{noproc,_}} ->
             ok;
         Res ->
@@ -339,7 +339,7 @@ send_req(Url, Headers, Method, Body, Options) ->
 %% @spec send_req(Url, Headers::headerList(), Method::method(), Body::body(), Options::optionList(), Timeout) -> response()
 %% Timeout = integer() | infinity
 send_req(Url, Headers, Method, Body, Options, Timeout) ->
-    case catch parse_url(Url) of
+    case ?CATCH(parse_url(Url)) of
         #url{host = Host,
              port = Port,
              protocol = Protocol} = Parsed_url ->
@@ -503,14 +503,16 @@ set_download_dir(Dir) ->
     gen_server:call(?MODULE, {set_config_value, download_dir, Dir}).
 
 do_send_req(Conn_Pid, Parsed_url, Headers, Method, Body, Options, Timeout) ->
-    case catch ibrowse_http_client:send_req(Conn_Pid, Parsed_url,
+    case ?CATCH(ibrowse_http_client:send_req(Conn_Pid, Parsed_url,
                                             Headers, Method, ensure_bin(Body),
-                                            Options, Timeout) of
+                                            Options, Timeout)) of
         {'EXIT', {timeout, _}} ->
-            P_info = case catch erlang:process_info(Conn_Pid, [messages, message_queue_len, backtrace]) of
+            P_info = try erlang:process_info(Conn_Pid, [messages, message_queue_len, backtrace]) of
                             [_|_] = Conn_Pid_info_list ->
                                 Conn_Pid_info_list;
                             _ ->
+                                process_info_not_available
+                        catch _:_ ->
                                 process_info_not_available
                         end,
             log_msg("{ibrowse_http_client, send_req, ~1000.p} gen_server call timeout.~nProcess info: ~p~n",
@@ -620,7 +622,7 @@ send_req_direct(Conn_pid, Url, Headers, Method, Body, Options) ->
 %% @doc Same as send_req/6 except that the first argument is the PID
 %% returned by spawn_worker_process/2 or spawn_link_worker_process/2
 send_req_direct(Conn_pid, Url, Headers, Method, Body, Options, Timeout) ->
-    case catch parse_url(Url) of
+    case ?CATCH(parse_url(Url)) of
         #url{host = Host,
              port = Port} = Parsed_url ->
             Options_1 = merge_options(Host, Port, Options),
@@ -643,7 +645,7 @@ stream_next(Req_id) ->
         [] ->
             {error, unknown_req_id};
         [{_, Pid}] ->
-            catch Pid ! {stream_next, Req_id},
+            ?CATCH(Pid ! {stream_next, Req_id}),
             ok
     end.
 
@@ -658,7 +660,7 @@ stream_close(Req_id) ->
         [] ->
             {error, unknown_req_id};
         [{_, Pid}] ->
-            catch Pid ! {stream_close, Req_id},
+            ?CATCH(Pid ! {stream_close, Req_id}),
             ok
     end.
 
@@ -757,7 +759,7 @@ get_metrics(Host, Port) ->
         [] ->
             no_active_processes;
         [#lb_pid{pid = Lb_pid, ets_tid = Tid}] ->
-            MsgQueueSize = case (catch process_info(Lb_pid, message_queue_len)) of
+            MsgQueueSize = case ?CATCH(process_info(Lb_pid, message_queue_len)) of
 			       {message_queue_len, Msg_q_len} ->
 				   Msg_q_len;
 			       _ ->
@@ -924,19 +926,19 @@ handle_call({set_config_value, Key, Val}, _From, State) ->
     {reply, ok, State};
 
 handle_call(rescan_config, _From, State) ->
-    Ret = (catch import_config()),
+    Ret = (?CATCH(import_config())),
     {reply, Ret, State};
 
 handle_call({rescan_config, File}, _From, State) ->
-    Ret = (catch import_config(File)),
+    Ret = (?CATCH(import_config(File))),
     {reply, Ret, State};
 
 handle_call({rescan_config_terms, Terms}, _From, State) ->
-    Ret = (catch apply_config(Terms)),
+    Ret = (?CATCH(apply_config(Terms))),
     {reply, Ret, State};
 
 handle_call({add_config_terms, Terms}, _From, State) ->
-    Ret = (catch insert_config(Terms)),
+    Ret = (?CATCH(insert_config(Terms))),
     {reply, Ret, State};
 
 handle_call(Request, _From, State) ->
@@ -969,7 +971,7 @@ handle_info(all_trace_off, State) ->
                       false ->
                           ok;
                       true ->
-                          catch Pid ! {trace, false}
+                          ?CATCH(Pid ! {trace, false})
                   end;
              (_, Acc) ->
                   Acc
@@ -986,7 +988,7 @@ handle_info({trace, Bool, Host, Port}, State) ->
     Fun = fun(#lb_pid{host_port = {H, P}, pid = Pid}, _)
              when H == Host,
                   P == Port ->
-                  catch Pid ! {trace, Bool};
+                  ?CATCH(Pid ! {trace, Bool});
              (_, Acc) ->
                   Acc
           end,
